@@ -54,6 +54,33 @@ test('refuses bad projection or pose',()=>{
   for(const overrides of [{intrinsics:[]},{intrinsics:Array(16).fill(0)},{position:{x:NaN,y:0,z:0}},
     {rotation:{x:0,y:0,z:0,w:0}}])assert.equal(hit(ring,[],{...frame,...overrides}),null);
 });
+
+const sparseTarget = [
+  {x:.003,y:0,z:-2}, {x:.06,y:.02,z:-2.004}, {x:.015,y:.075,z:-1.995}
+].map((position,i)=>({id:101+i,confidence:1,position}));
+const wideRing = ring.map(p=>({...p,position:{x:p.position.x*1.5,y:p.position.y*1.5,z:p.position.z}}));
+
+test('a small directly observed target is usable without an SDK surface triangle',()=>{
+  const tracker=new MeasurementTracking(T,()=>[]);
+  // Off-target landmarks give the drift anchor a baseline, not a target depth.
+  const context=ring.map(p=>({...p,position:{...p.position,x:p.position.x+1.2}}));
+  fresh(tracker,20,[...context,...sparseTarget]);
+  const placed=tracker.place(21);
+  assert.equal(placed?.source,'WORLD_POINT');
+  assert.deepEqual(placed.point,[.003,0,-2]);
+  assert.equal(hit(sparseTarget,[sdkHit(-4)]).source,'WORLD_POINT');
+  assert.equal(hit(sparseTarget,[sdkHit(-1)]),null);
+});
+test('a blank patch bounded just outside the inner support radius yields a plane hit',()=>{
+  assert.ok(Math.abs(hit(wideRing)?.distance-2)<1e-8);
+});
+test('direct landmark and wider plane paths still reject ambiguous or insufficient depth',()=>{
+  const obstacle={id:500,confidence:1,position:{x:.01,y:0,z:-1}};
+  for(const cloud of [sparseTarget.slice(0,2),[...sparseTarget,obstacle],[...wideRing,obstacle],
+    wideRing.slice(0,12),wideRing.map(p=>({...p,position:new T.Vector3().copy(p.position).multiplyScalar(3)}))]){
+    assert.equal(hit(cloud),null);
+  }
+});
 test('stale taps, repeat frames, tracking loss and reused IDs across a restart',()=>{
   const tracker=new MeasurementTracking(T,()=>[]);
   fresh(tracker,0);

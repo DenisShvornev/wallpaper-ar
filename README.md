@@ -1,8 +1,10 @@
-# Wallpaper AR 2.2
+# Wallpaper AR 2.2.1
 
 Mobile browser tape measure with one centre reticle and one tap per point. Tape mode uses two points. Wall mode uses four manually selected corners. The static app runs the self-hosted 8th Wall engine in absolute-scale mode and stores history on the device.
 
 ## Depth and map continuity
+
+In 2.2.1 a landmark directly under the reticle can supply its measured 3D position when two nearby, non-collinear observations agree on depth. The export records this as `WORLD_POINT`. If the inner region contains too few occupied cells, the plane fit can also use surrounding landmarks within a bounded outer region. All support comes from the current frame.
 
 The application unprojects the reticle with the current SDK projection and camera pose. It projects metric landmarks into a small neighbourhood around that ray, bins them spatially and fits inverse optical depth. The fit needs support around the reticle. This allows interpolation over a blank patch surrounded by visible details. A narrow strip, a measured depth discontinuity or a lack of support can leave the reticle unavailable. A detected SDK triangle must agree with the local evidence. A textureless foreground object with no observed landmarks can still occlude the fitted surface.
 

@@ -1,8 +1,15 @@
 import {measure,distance} from './measure-math.js';
-import {MeasurementTracking} from './tracking.js';
+import {MeasurementTracking} from './tracking.js?v=2.2.1';
 import {loadResults,saveResult,clearResults} from './storage.js';
 const $=id=>document.getElementById(id),fmt=n=>n.toFixed(2).replace('.',',');
 const steps=['Нижний левый','Нижний правый','Верхний правый','Верхний левый'];
+const depthHints={
+ sparse:'Мало деталей вокруг прицела. Включите в кадр край стены или узор.',
+ geometry:'Ориентиры не подтверждают поверхность под прицелом.',
+ conflict:'Под прицелом объекты на разной глубине. Сместите прицел.',
+ projection:'Ожидаем данные камеры.',
+ range:'Точка за пределами рабочего диапазона.'
+};
 let tracking=null,points=[],kinds=[],evidence=[], kind='wall',hit=null,active=false,ready=false,metric=false,started=false,objects=null,preview=null,markerGeometry=null,markerMaterial=null,lineMaterial=null,lastUpdate=0,saved=false,runToken=0;
 function text(id,v){if($(id).textContent!==v)$(id).textContent=v;}
 function resultText(w){return w.kind==='line'?fmt(w.width)+' м':fmt(w.width)+' × '+fmt(w.height)+' м · '+fmt(w.area)+' м²';}
@@ -11,7 +18,7 @@ function updateUI(message=''){
  const max=kind==='line'?2:4,done=points.length===max,w=done?measure(points,kind):null,can=ready&&!!hit&&!done;
  text('step',done?'Готово':kind==='line'?(points.length?'Конечная точка':'Начальная точка'):steps[points.length]);
  text('count',points.length+'/'+max);
- text('hint',message||(tracking?.mapRestarted&&!done?'Карта камеры изменилась. Начните новый замер':!metric?'Плавно переместите телефон вперёд и назад':!ready?'Уточняем положение':done?(w?.warning||'Измерение готово'):hit?'':'Глубина в прицеле недоступна'));
+ text('hint',message||(tracking?.mapRestarted&&!done?'Карта камеры изменилась. Начните новый замер':!metric?'Плавно переместите телефон вперёд и назад':!ready?'Уточняем положение':done?(w?.warning||'Измерение готово'):hit?'':depthHints[tracking.depthStatus.reason]));
  text('dist',w?resultText(w):points.length&&hit?fmt(distance(points.at(-1),tracking.anchor.toReference(hit.point)))+' м':hit?fmt(hit.distance)+' м':'—');
  $('place').disabled=!can;$('undo').disabled=!points.length;$('reset').disabled=!points.length;$('save').hidden=!w||saved;$('save').disabled=!w;
  $('reticle').classList.toggle('ready',can);
