@@ -1,11 +1,12 @@
 import {DriftAnchor,canCapture,readWorldPoints} from './drift-anchor.js';
-import {createDepthEstimator} from './local-depth.js';
+import {createDepthEstimator} from './local-depth.js?v=2.2.1';
 
 const MAX_AGE_MS = 150;
 
 export class MeasurementTracking {
   constructor(three, hitTest) {
     this.depth = createDepthEstimator(three);
+    this.depthStatus = {reason:null};
     this.hitTest = hitTest;
     this.anchor = new DriftAnchor();
     this.clear();
@@ -61,7 +62,7 @@ export class MeasurementTracking {
       rotation:[frame.rotation.x,frame.rotation.y,frame.rotation.z,frame.rotation.w]
     } : null;
     this.ready = anchored ? this.anchor.supports(this.landmarks) : canCapture(this.landmarks);
-    this.hit = this.ready ? this.depth(frame,this.landmarks,this.hitTest()) : null;
+    this.hit = this.ready ? this.depth(frame,this.landmarks,this.hitTest(),this.depthStatus) : null;
     if (this.hit) {
       this.firstHitMs ??= now-this.startedAt;
       this.framesWithDepth++;
