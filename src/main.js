@@ -4,7 +4,7 @@ const anchors=new DriftAnchor();
 import {loadResults,saveResult,clearResults} from './storage.js';
 const $=id=>document.getElementById(id),fmt=n=>n.toFixed(2).replace('.',',');
 const steps=['Нижний левый','Нижний правый','Верхний правый','Верхний левый'];
-let points=[],kinds=[],kind='wall',hit=null,active=false,ready=false,metric=false,started=false,objects=null,preview=null,markerGeometry=null,markerMaterial=null,lineMaterial=null,lastUpdate=0,lastCorrection=0,saved=false,runToken=0;
+let points=[],kinds=[],kind='wall',hit=null,active=false,ready=false,metric=false,started=false,objects=null,preview=null,markerGeometry=null,markerMaterial=null,lineMaterial=null,lastUpdate=0,lastCorrection=0,currentWorldPoints=null,saved=false,runToken=0;
 function text(id,v){if($(id).textContent!==v)$(id).textContent=v;}
 function resultText(w){return w.kind==='line'?fmt(w.width)+' м':fmt(w.width)+' × '+fmt(w.height)+' м · '+fmt(w.area)+' м²';}
 function history(){const records=loadResults();$('records').replaceChildren();for(const r of records){const p=document.createElement('p');p.textContent=resultText(r)+' · '+new Date(r.date).toLocaleDateString('ru-RU');$('records').append(p);}if(!records.length)text('records','Нет измерений');$('export').disabled=!records.length;$('clear').disabled=!records.length;}
@@ -46,15 +46,15 @@ function pipeline(token){
   const r=processCpuResult?.reality;
   const normal=r?.trackingStatus==='NORMAL';
   if(normal)metric=true;
-  ready=normal;hit=null;
+  ready=normal;hit=null;currentWorldPoints=ready?r.worldPoints:null;if(!ready)anchors.pending=null;
   if(ready){try{hit=selectHit(XR8.XrController.hitTest(.5,.5,['FEATURE_POINT','ESTIMATED_SURFACE','DETECTED_SURFACE']),[r.position.x,r.position.y,r.position.z]);}catch(e){finish('Ошибка определения глубины: '+e.message);return;}}
   const t=performance.now();
-  if(ready&&t-lastCorrection>=350){lastCorrection=t;const current=readWorldPoints(r.worldPoints);if(points.length){if(anchors.update(current))redraw();}else{anchors.clear();anchors.update(current);}}
+  if(ready&&points.length&&t-lastCorrection>=350){lastCorrection=t;if(anchors.update(readWorldPoints(currentWorldPoints)))redraw();}
   if(objects)objects.visible=ready;updatePreview();if(t-lastUpdate>75){lastUpdate=t;updateUI();}
  },
  onCameraStatusChange:({status})=>{if(live()&&status==='failed')finish('Камера недоступна. Проверьте разрешения браузера.');},
  onException:error=>{if(live())finish('Ошибка AR: '+(error?.message||String(error)));},
- onPaused:()=>{ready=false;hit=null;anchors.pending=null;updatePreview();if(objects)objects.visible=false;updateUI();}
+ onPaused:()=>{ready=false;hit=null;currentWorldPoints=null;anchors.pending=null;updatePreview();if(objects)objects.visible=false;updateUI();}
  };
 }
 async function initialize(){
@@ -77,7 +77,7 @@ function start(){if(active||!started)return;kind=$('mode').value;active=true;met
   if(startedRun?.catch)startedRun.catch(e=>{if(active&&token===runToken)finish(e.message);});
  }catch(e){finish(e.message);}
 }
-$('place').onclick=()=>{if(!active||!ready||!hit||points.length>=(kind==='line'?2:4))return;points.push(anchors.toReference(hit.point));kinds.push(hit.source);saved=false;redraw();updatePreview();updateUI();};
+$('place').onclick=()=>{if(!active||!ready||!hit||points.length>=(kind==='line'?2:4))return;if(!points.length){anchors.clear();anchors.update(readWorldPoints(currentWorldPoints));lastCorrection=performance.now();}points.push(anchors.toReference(hit.point));kinds.push(hit.source);saved=false;redraw();updatePreview();updateUI();};
 $('undo').onclick=()=>{points.pop();kinds.pop();if(!points.length)anchors.clear();saved=false;redraw();updatePreview();updateUI();};
 $('reset').onclick=reset;
 $('save').onclick=()=>{const w=measure(points,kind);if(!w||saved)return;try{saveResult({...w,pointMethods:[...kinds]});saved=true;updateUI('Сохранено');}catch(e){updateUI(e.message);}};
