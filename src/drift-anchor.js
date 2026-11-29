@@ -9,7 +9,7 @@ export function apply(f,p){const c=Math.cos(f.yaw),s=Math.sin(f.yaw);return [c*p
 export function inverse(f,p){const x=p[0]-f.t[0],z=p[2]-f.t[2],c=Math.cos(f.yaw),s=Math.sin(f.yaw);return [c*x+s*z,p[1]-f.t[1],-s*x+c*z];}
 export function readWorldPoints(raw){
  const m=new Map(),duplicate=new Set();
- if(!Array.isArray(raw))return m;
+ if(!Array.isArray(raw)||raw.length>8192)return m;
  for(const v of raw){
   const id=v?.id,p=[v?.position?.x,v?.position?.y,v?.position?.z];
   if(!Number.isSafeInteger(id)||id<=0||!valid(p)||p.some(x=>Math.abs(x)>1000)||!Number.isFinite(v.confidence)||v.confidence<=0)continue;
@@ -41,22 +41,73 @@ export function register(reference,current,previous=identity()){
  if(median(residual)>.018||residual.filter(x=>x<=.04).length<inliers.length*.95)return null;
  // Reject a fit caused by a tiny cluster or nearly a single horizontal point.
  const base=inliers[0][0];if(!inliers.some(([p])=>Math.hypot(p[0]-base[0],p[2]-base[2])>.4))return null;
- return {transform:f,shared:rows.length,inliers:inliers.length};
+ return {transform:f,shared:rows.length,inliers:inliers.length,medianResidual:median(residual)};
+}
+export function canCapture(current) {
+ if(current.size<12)return false;
+ let base=null,spread=false,sx=0,sz=0,squared=0,count=0;
+ for(const p of current.values()){
+  base??=p;
+  const x=p[0]-base[0],z=p[2]-base[2];
+  spread ||= x*x+z*z>.16;
+  sx+=x;sz+=z;squared+=x*x+z*z;
+  if(++count===1800)break;
+ }
+ return spread && squared/count-(sx*sx+sz*sz)/(count*count)>=.0225;
 }
 export class DriftAnchor {
  constructor(){this.clear();}
- clear(){this.reference=new Map();this.transform=identity();this.pending=null;this.lastSupported=false;}
+ clear(){this.reference=new Map();this.original=new Map();this.transform=identity();this.interrupt();}
+ interrupt(){this.pending=null;this.lastSupported=false;this.lastFit=null;}
+ capture(current){
+  if(!canCapture(current))return false;
+  this.clear();
+  for(const [id,p] of current){this.reference.set(id,[...p]);if(this.reference.size===1800)break;}
+  this.original=new Map(this.reference);
+  this.lastSupported=true;
+  return true;
+ }
+ // Between registrations, require surviving, well-spread IDs to agree with the
+ // accepted transform in this frame before joining points from two camera poses.
+ referenceFor(current) {
+  // On return, give the original fixed observations precedence over IDs learned
+  // while moving. Chained observations can share a consistent accumulated error.
+  let count=0;
+  for(const id of current.keys())if(this.original.has(id)&&++count===8)return this.original;
+  return this.reference;
+ }
+ matches(reference,current,transform){
+  let shared=0,good=0,close=0,base=null,spread=false;
+  for(const [id,q] of current){
+   const p=reference.get(id);
+   if(!p)continue;
+   shared++;
+   const error=dist(apply(transform,p),q);
+   if(error>.035)continue;
+   if(error<=.018)close++;
+   good++;
+   base??=p;
+   if(Math.hypot(p[0]-base[0],p[2]-base[2])>.4)spread=true;
+  }
+  return good>=8 && good>=.7*shared && close>good/2 && spread;
+ }
+ supports(current){
+  const ref=this.referenceFor(current);
+  if(this.lastSupported&&this.matches(ref,current,this.transform))return true;
+  this.lastSupported=false;
+  if(this.pending&&!this.matches(ref,current,this.pending))this.interrupt();
+  return false;
+ }
  update(current){
-  if(current.size<8){this.pending=null;this.lastSupported=false;return false;}
-  if(!this.reference.size){if(current.size<12)return false;for(const [id,p] of current)this.reference.set(id,[...p]);this.lastSupported=true;return false;}
-  const result=register(this.reference,current,this.transform);
-  if(!result){this.pending=null;this.lastSupported=false;return false;}
+  if(current.size<8||!this.reference.size){this.interrupt();return false;}
+  const reference=this.referenceFor(current);
+  const result=register(reference,current,this.transform);
+  if(!result){this.interrupt();return false;}
   const f=result.transform;
-  // Require two consistent corrections in the background. Never block the
-  // placement button, and never move anchors on one noisy frame.
+  // Require two distinct camera frames to confirm a correction.
   const agree=(a,b)=>Math.abs(Math.atan2(Math.sin(a.yaw-b.yaw),Math.cos(a.yaw-b.yaw)))<.02&&dist(a.t,b.t)<.045;
-  if(!this.pending||!agree(this.pending,f)){this.pending=f;this.lastSupported=false;return false;}
-  this.pending=f;this.lastSupported=true;
+  if(!this.pending||!agree(this.pending,f)){this.pending=f;this.lastSupported=this.lastSupported&&agree(this.transform,f);return false;}
+  this.pending=f;this.lastSupported=true;this.lastFit={original:reference===this.original,shared:result.shared,inliers:result.inliers,medianResidual:result.medianResidual};
   const changed=dist(this.transform.t,f.t)>.006||Math.abs(Math.atan2(Math.sin(f.yaw-this.transform.yaw),Math.cos(f.yaw-this.transform.yaw)))>.003;
   if(changed)this.transform=f;
   // Keep old IDs as fixed references; new IDs enter only with an accepted fit.

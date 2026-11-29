@@ -9,7 +9,11 @@ Non-negotiable UX:
 - Do not invent depth or claim that a physically unverified measurement is accurate. An unobtrusive unavailable state when depth/pose is genuinely unavailable is preferable to a fake measurement. Do not trade safety/correctness for apparent responsiveness.
 - Preserve existing localStorage history. Keep deployable as a static HTTPS site via GitHub Pages; no camera upload or backend without explicit user approval.
 
-## Current baseline
+## 2.2 implementation status
+
+The 2.2 branch implements landmark-supported reticle depth in src/local-depth.js and camera-frame continuity in src/tracking.js. README.md describes the current placement rules and JSON evidence. src/drift-anchor.js prefers the fixed first-tap landmark set when revisiting the original view. Run npm ci --ignore-scripts, npm test, npm run benchmark and npm run build. The tests and benchmark use synthetic geometry. Desktop Chrome loaded the packaged SDK and SLAM chunk. Camera-driven accuracy, completeness on blank walls, device FPS and physical drift still need measured device trials. No monocular AI model has been benchmarked or shipped. The historical baseline and acceptance criteria below record the reasons for these changes.
+
+## Historical 2.1 baseline
 Before this documentation commit, main was 65aa5545d7c203136dd053a547fb40c90f6a8e9d (v2.1).
 - src/main.js: 8th Wall camera pipeline, Three.js rendering, absolute scale, center hit-test, manually placed points, live preview, storage and UI.
 - src/measure-math.js: 3D lengths, polygon area, hit selection.

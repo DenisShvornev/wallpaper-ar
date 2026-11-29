@@ -1,11 +1,12 @@
 {
   "name": "wallpaper-ar",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "npm run build && node scripts/server.mjs --dist",
     "test": "node --test",
+    "benchmark": "node scripts/benchmark.mjs",
     "build": "node scripts/build.mjs",
     "preview": "node scripts/server.mjs --dist"
   },
