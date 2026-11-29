@@ -1,11 +1,11 @@
 {
   "name": "wallpaper-ar",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "npm run build && node scripts/server.mjs --dist",
-    "test": "node --test tests/manual.test.js",
+    "test": "node --test tests/measure.test.js",
     "build": "node scripts/build.mjs",
     "preview": "node scripts/server.mjs --dist"
   },
@@ -13,6 +13,8 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@reactvision/viro-web-renderer": "1.4.0"
+    "@8thwall/engine-binary": "1.0.0",
+    "@8thwall/xrextras": "1.0.0",
+    "three": "0.132.2"
   }
 }
