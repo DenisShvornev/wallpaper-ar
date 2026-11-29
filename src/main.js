@@ -15,7 +15,7 @@ async function prepareVio(){
  if(!navigator.mediaDevices?.getUserMedia||!globalThis.DeviceMotionEvent||!globalThis.WebAssembly){$('capability').textContent='Для пространственного сканирования нужны камера, датчики движения и WebAssembly.';return;}
  const c=document.createElement('canvas'),g=c.getContext('webgl2');if(!g){$('capability').textContent='Для браузерного AR требуется WebGL 2.';return;}g.getExtension('WEBGL_lose_context')?.loseContext();
  $('capability').textContent='Загружается браузерный AR (камера + датчики движения)…';
- try{vioSDK=await import('../vendor/viro/dist/index.js');mode='vio';$('start').disabled=false;$('capability').textContent='Браузерный AR доступен (экспериментальный режим). Разрешите камеру и датчики движения; измерение только после метрической калибровки.';}
+ try{vioSDK=await import('../vendor/viro-04/dist/index.js');mode='vio';$('start').disabled=false;$('capability').textContent='Браузерный AR доступен (экспериментальный режим). Разрешите камеру и датчики движения; измерение только после метрической калибровки.';}
  catch(e){$('capability').textContent='Не удалось загрузить браузерный AR: '+e.message;}
 }
 async function probe(){
@@ -28,7 +28,7 @@ async function startVio(){
  try{
  // Start motion permission on the tap, before any asynchronous imports.
  const allowed=await vioSDK.requestDeviceMotionPermission();if(!allowed)throw Error('Разрешите доступ к движению и ориентации устройства.');
- const {BrowserVio}=await import('./vio-fallback.js?v=0.3.0');
+ const {BrowserVio}=await import('./vio-fallback.js?v=0.4.0');
  $('overlay').hidden=false;$('home').hidden=true;$('again').hidden=true;$('phase').textContent='Запуск браузерного AR';$('hint').textContent='Разрешите камеру';$('anchor-status').textContent='';show(null);
  vio=new BrowserVio(vioSDK,{show,save:saveResult,onEnd:message=>{vio=null;startingVio=false;$('overlay').hidden=true;$('home').hidden=false;$('start').disabled=false;$('capability').textContent=message||'Браузерный AR готов к повторному сканированию.';history();}});
  await vio.start(true);

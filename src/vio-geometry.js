@@ -4,7 +4,7 @@ export const metricPose=(state,quality,detail)=>state===3&&Number.isFinite(quali
 export function rotate(q,v){const t=mul(cross(q.slice(0,3),v),2);return add(v,add(mul(t,q[3]),cross(q.slice(0,3),t)));}
 export function planeFrame(normal){const n=unit(normal),d=n[1];if(d>0.999999)return [0,0,0,1];if(d<-.999999)return [0,0,1,0];const a=cross([0,1,0],n),q=[...a,1+d],len=Math.hypot(...q);return q.map(x=>x/len);}
 const vec=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(Number.isFinite);
-export function convertVioPlanes(anchors,minConfidence=.65){
+export function convertVioPlanes(anchors,minConfidence=.65,{preview=false}={}){
  const out=[];
  for(const a of anchors??[]){
   if(!a.id||!vec(a.center,3)||!vec(a.normal,3)||norm(a.normal)<.9||!Number.isFinite(a.confidence)||a.confidence<minConfidence)continue;
@@ -14,7 +14,7 @@ export function convertVioPlanes(anchors,minConfidence=.65){
   const w=a.width/2,h=a.height/2,local=polygon??[[-w,-h],[w,-h],[w,h],[-w,h]];
   const vertices=local.map(([x,z])=>add(a.center,rotate(q,[x,0,z])));
   // Do not assume that horizontal surfaces are floor/ceiling; geometry verifies intersections.
-  const p=planeFromWorld(String(a.id),vertices,n,'');if(p)out.push({...p,observedPolygon:!!polygon,detectorConfidence:a.confidence});
+  const p=planeFromWorld(String(a.id),vertices,n,'',preview?{minWidth:.12,minHeight:.12}:undefined);if(p)out.push({...p,observedPolygon:!!polygon,detectorConfidence:a.confidence});
  }
  return out;
 }

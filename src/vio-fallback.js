@@ -1,11 +1,12 @@
 import {WallTracker} from './tracker.js';
-import {convertVioPlanes,cameraFromVio,metricPose} from './vio-geometry.js';
+import {convertVioPlanes,cameraFromVio} from './vio-geometry.js';
+import {SDK_VERSION} from '../vendor/viro-04/version.js';
 import {TrackingWindow} from './vio-quality.js';
 import {add,sub,mul,norm,resolveWall,rank} from './geometry.js';
 const $=id=>document.getElementById(id);
 const lerp=(a,b,t)=>add(a,mul(sub(b,a),t));
 export class BrowserVio {
- constructor(sdk,{show,save,onEnd}){Object.assign(this,{sdk,show,save,onEnd});this.tracker=new WallTracker();this.dead=false;this.status=null;this.locked=null;this.last=null;this.parts=[];this.raf=0;this.lastRender=-Infinity;this.window=new TrackingWindow();this.mapEpoch=this.window.epoch;this.lastSerial=-1;this.imuCount=0;this.lastIMU=-Infinity;this.diagnosticAt=-Infinity;this.previewWall=null;}
+ constructor(sdk,{show,save,onEnd}){Object.assign(this,{sdk,show,save,onEnd});this.tracker=new WallTracker();this.dead=false;this.status=null;this.locked=null;this.last=null;this.parts=[];this.raf=0;this.lastRender=-Infinity;this.window=new TrackingWindow();this.mapEpoch=this.window.epoch;this.lastSerial=-1;this.imuCount=0;this.lastIMU=-Infinity;this.diagnosticAt=-Infinity;this.previewWall=null;this.startedAt=performance.now();this.lastPhaseAt=-Infinity;this.lastMetrics=null;this.lastRaw=[];this.lastConverted=[];this.metricEver=false;this.metricFrames=0;this.maxPlanes=0;}
  async start(permissionGranted=false){
   // Permission request must occur inside the original click on iOS.
   if(!permissionGranted&&!await this.sdk.requestDeviceMotionPermission())throw Error('Разрешите доступ к движению и ориентации устройства в Safari.');
@@ -16,11 +17,12 @@ export class BrowserVio {
   this.scene=this.renderer.scene;
   this.imu=e=>{if(e.accelerationIncludingGravity&&e.rotationRate&&Number.isFinite(e.accelerationIncludingGravity.x)&&Number.isFinite(e.rotationRate.alpha)){this.imuCount++;this.lastIMU=performance.now();}};
   window.addEventListener('devicemotion',this.imu);
-  this.session=new this.sdk.ViroArSession({sceneApi:this.scene,detectPlanes:true,maxPlanes:16,captureWidth:640,captureHeight:480,feedWidth:960,feedHeight:720,hideContentWhenLost:true,poseSmoothing:false,onStatus:(state,quality,detail)=>{const t=performance.now();this.window.observe(state,quality,detail,t);this.status={state,quality,detail,t};}});
+  this.session=new this.sdk.ViroArSession({sceneApi:this.scene,detectPlanes:true,maxPlanes:20,captureWidth:480,captureHeight:360,feedWidth:960,feedHeight:720,hideContentWhenLost:true,poseSmoothing:false,tuning:{fastThreshold:10,lostGrace:12},...(SDK_VERSION==='1.4.0'?{pointCloud:true,maxPoints:300,onPointCloudUpdated:cloud=>{this.pointCount=cloud.points.length;}}:{}),onStatus:(state,quality,detail)=>{const t=performance.now();this.window.observe(state,quality,detail,t);this.status={state,quality,detail,t};if(detail?.confidence===3&&state!==1){this.metricEver=true;this.metricFrames++;}}});
   this.resize=()=>this.renderer?.resize();window.addEventListener('resize',this.resize);
   this.rotate=()=>this.stop('Ориентация экрана изменилась. Начните новое сканирование.');
   screen.orientation?.addEventListener('change',this.rotate);window.addEventListener('orientationchange',this.rotate);
   await this.session.start();
+  this.startedAt=performance.now();
   if(this.dead){this.session.stop();return;}
   this.raf=requestAnimationFrame(this.tick);
  }
@@ -41,35 +43,45 @@ export class BrowserVio {
   const n=planes.filter(p=>p.kind==='vertical').length,h=planes.filter(p=>p.kind==='horizontal').length;
   const imu=t-this.lastIMU<1500?'OK':this.imuCount?'нет свежих данных':'нет данных';
   const edges=w?Object.values(w.confidence).filter(v=>v>=.85).length:0;
-  $('anchor-status').textContent='0.3 · IMU '+imu+' · масштаб '+confidence+'/3 · качество '+quality+' · причина '+reason+' · плоскости '+raw.length+' (стены '+n+', горизонт. '+h+') · границы '+edges+'/4';
+  this.maxPlanes=Math.max(this.maxPlanes,raw.length);
+  $('anchor-status').textContent='0.4 · SDK '+SDK_VERSION+' · IMU '+imu+' ('+this.imuCount+') · масштаб '+confidence+'/3 · качество '+quality+' · причина '+reason+' · плоскости '+raw.length+' (стены '+n+', горизонт. '+h+') · границы '+edges+'/4'+(this.pointCount===undefined?'':' · 3D-точки '+this.pointCount)+' · метр. кадры '+this.metricFrames+' · макс. плоскостей '+this.maxPlanes;
  }
- tick=(t)=>{if(this.dead)return;this.raf=requestAnimationFrame(this.tick);try{
-  const q=this.window.read(t),s=q.status;
+ phase(title,hint){if($('phase').textContent!==title)$('phase').textContent=title;if($('hint').textContent!==hint)$('hint').textContent=hint;}
+ tick=()=>{if(this.dead)return;this.raf=requestAnimationFrame(this.tick);try{
+  // Use the same monotonic clock as onStatus, not an earlier RAF timestamp.
+  const t=performance.now(),q=this.window.read(t),s=q.status;
   if(q.epoch!==this.mapEpoch){
    this.mapEpoch=q.epoch;this.tracker.reset();this.previewWall=null;this.clearVisual();
    if(this.locked){this.locked=null;$('again').hidden=true;}
   }
-  // No held camera pose is rendered as a world anchor. Short interruptions
-  // pause the measurement clock; a long interruption invalidates the map.
-  if(q.kind==='unscaled'||q.kind==='weak'){
-   this.setVisualVisible(false);
-   if(t-this.lastRender<200)return;this.lastRender=t;
-   this.show(null);
-   const hints={1:'Нет данных гравитации. Разрешите датчики движения и откройте сайт напрямую в Safari.',2:'Сделайте несколько медленных шагов вбок, не вращаясь на месте.',3:'Наведите камеру на контрастный угол, стык пола или дверную раму.',4:'Добавьте освещение.',5:'Замедлите движение телефона.',6:'Вернитесь к ранее видимой части комнаты.'};
-   $('phase').textContent=q.kind==='weak'?'Восстановление трекинга':'Калибровка масштаба';
-   $('hint').textContent=hints[s?.detail?.reason]||'Плавно перемещайтесь вбок, захватывая углы и фактурные поверхности.';
-   this.diagnose(t,s,[],[],this.previewWall);return;
-  }
-  if(q.serial===this.lastSerial||t-this.lastRender<150)return;
-  this.lastSerial=q.serial;this.lastRender=t;
-  const camera=cameraFromVio(this.session.cameraPose);
-  if(!camera){this.setVisualVisible(false);return;}
+  if(t-this.lastRender<180)return;
+  this.lastRender=t;
+  // Always inspect the engine's actual plane set, even during recovery.
+  // Never draw unscaled/held poses or label their extents as metres.
   const raw=this.session.getPlanes()??[];
-  const preview=convertVioPlanes(raw,.25);
+  this.maxPlanes=Math.max(this.maxPlanes,raw.length);
+  if(q.kind==='unscaled'){
+   this.setVisualVisible(false);
+   this.show(null);
+   const elapsed=t-this.startedAt,reason=s?.detail?.reason;
+   const hints={1:'Нет данных гравитации. Разрешите движение и ориентацию в Safari.',2:'Перемещайте телефон вбок, сохраняя один угол комнаты в кадре.',3:'Наведите камеру на контрастный угол, стык пола или дверную раму.',4:'Добавьте освещение.',5:'Замедлите движение телефона.',6:'Вернитесь к ранее видимой части комнаты.'};
+   const hint=hints[reason]||'Медленно перемещайте телефон вбок, захватывая стену и соседнюю поверхность.';
+   const noIMU=elapsed>5000&&t-this.lastIMU>1500;
+   if(noIMU)this.phase('Датчики движения недоступны','Откройте сайт напрямую в Safari и разрешите движение и ориентацию. Измерение без датчиков невозможно.');
+   else if(elapsed>20000&&!this.metricEver)this.phase('Масштаб пока не определён',hint+' Движок ещё не получил метрическую карту; размеры не вычисляются.');
+   else this.phase(this.metricEver?'Восстановление карты помещения':'Построение карты помещения',hint);
+   this.diagnose(t,s,raw,[],this.previewWall);return;
+  }
+  if(q.serial===this.lastSerial)return;
+  this.lastSerial=q.serial;
+  const camera=cameraFromVio(this.session.cameraPose);
+  if(!camera){this.setVisualVisible(false);this.diagnose(t,s,raw,[],null);return;}
+  // Every full-scale pose is eligible for preliminary plane discovery,
+  // even when the SDK reports Limited or low quality.
+  const preview=convertVioPlanes(raw,0,{preview:true});
   if(this.locked){
    this.setVisualVisible(true);this.show(this.locked);
-   $('phase').textContent='Стена измерена (экспериментально)';
-   $('hint').textContent='Размеры получены из метрической 3D-карты. Проверьте рулеткой.';
+   this.phase('Стена измерена (экспериментально)','Проверьте размеры рулеткой.');
    this.diagnose(t,s,raw,preview,this.locked);return;
   }
   const candidates=preview.filter(p=>p.kind==='vertical').map(p=>resolveWall(p,preview));
@@ -77,16 +89,15 @@ export class BrowserVio {
   const candidate=candidates[0]??null;
   this.previewWall=candidate;
   const reliable=convertVioPlanes(raw,.65);
-  // Only reliable, fresh, distinct metric observations contribute to stability.
   const measured=q.kind==='good'?this.tracker.update(reliable,camera,q.logical):null;
   const visible=measured??candidate;
   const stable=Boolean(q.ready&&measured?.stable&&q.kind==='good');
   this.show(visible?{...visible,complete:stable,stable,progress:measured?.progress??this.tracker.result?.progress??0}:null);
-  $('phase').textContent=q.kind==='preview'?'Поиск стены · уточняем трекинг':measured?.complete?'Проверка стабильности':visible?'Поиск границ':'Поиск стены';
-  $('hint').textContent=visible?'Осмотрите стык стены с полом, потолком и соседними стенами':'Медленно двигайтесь вбок у контрастных углов помещения';
+  const missing=visible?Object.entries(visible.confidence).filter(([,v])=>v<.85).map(([k])=>({left:'левая',right:'правая',top:'верх',bottom:'низ'}[k])).join(', '):'';
+  this.phase(measured?.complete?'Проверка стабильности':visible?'Стена обнаружена · поиск границ':'Поиск стены',visible?(missing?'Не найдены границы: '+missing+'. Осмотрите стыки соседних поверхностей.':'Удерживайте стену в поле зрения для уточнения.'):'Осмотрите контрастные углы и пересечения стен, пола и потолка.');
   this.draw(visible,false);this.setVisualVisible(true);this.diagnose(t,s,raw,preview,visible);
   if(stable){
-   this.locked=measured;this.draw(measured,true);$('phase').textContent='Стена измерена (экспериментально)';$('hint').textContent='Проверьте размеры рулеткой.';this.show(measured);$('again').hidden=false;
+   this.locked=measured;this.draw(measured,true);this.phase('Стена измерена (экспериментально)','Проверьте размеры рулеткой.');this.show(measured);$('again').hidden=false;
    try{this.save({...measured,source:'browser-vio-plane-intersections',accuracy:'experimental'},false);}catch(e){$('anchor-status').textContent+=' Не удалось сохранить: '+e.message;}
   }
  }catch(e){this.stop('Ошибка браузерного AR: '+e.message);}};

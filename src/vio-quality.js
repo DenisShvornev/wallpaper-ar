@@ -1,30 +1,32 @@
-// The SDK's Full confidence is the only acceptable metric scale. A lower
-// quality frame can be used to preview geometry, but never to confirm a size.
+// Full (3) is a metric pose. Quality/reason describe the current solve,
+// not whether the scale exists. Limited (2) may still have a metric pose.
 export function classify(s){
  if(!s||!Number.isFinite(s.quality)||s.detail?.confidence!==3||s.state===1)return 'unscaled';
- if(s.state===3&&s.quality>=.5&&s.detail?.reason===0)return 'good';
- if(s.quality>=.25)return 'preview';
- return 'weak';
+ if((s.state===2||s.state===3)&&s.quality>=.4&&s.detail?.reason===0)return 'good';
+ return 'preview';
 }
 export class TrackingWindow{
- constructor({grace=1200,fresh=750,continuous=700}={}){Object.assign(this,{grace,fresh,continuous});this.clear();}
- clear(){this.last=null;this.lastGood=null;this.streakStart=null;this.logical=0;this.serial=0;this.epoch=(this.epoch??0)+1;}
+ constructor({grace=3500,fresh=900,continuous=700}={}){Object.assign(this,{grace,fresh,continuous});this.clear();}
+ clear(){this.last=null;this.lastMetric=null;this.lastGood=null;this.streakStart=null;this.logical=0;this.serial=0;this.epoch=(this.epoch??0)+1;}
+ invalidate(){this.lastMetric=null;this.lastGood=null;this.streakStart=null;this.logical=0;this.epoch++;}
+ expire(t){if(this.lastMetric!==null&&t-this.lastMetric>this.grace)this.invalidate();}
  observe(state,quality,detail,t){
-  const next={state,quality,detail,t},kind=classify(next);
-  if(this.lastGood!==null&&t-this.lastGood>this.grace){this.clear();}
-  const prev=this.last;
+  this.expire(t);
+  const next={state,quality,detail,t},kind=classify(next),prev=this.last;
+  if(kind!=='unscaled')this.lastMetric=t;
   if(kind==='good'){
-   if(prev&&classify(prev)==='good'&&t-prev.t<=this.fresh){this.logical+=Math.min(250,Math.max(0,t-prev.t));}
-   else this.streakStart=t;
+   if(prev&&classify(prev)==='good'&&t>=prev.t&&t-prev.t<=this.fresh){
+    this.logical+=Math.min(250,t-prev.t);
+   }else this.streakStart=t;
    this.streakStart??=t;
    this.lastGood=t;
   }else this.streakStart=null;
   this.last=next;this.serial++;
  }
  read(t){
-  if(this.lastGood!==null&&t-this.lastGood>this.grace)this.clear();
+  this.expire(t);
   const recent=this.last&&t-this.last.t<=this.fresh;
   const kind=recent?classify(this.last):'unscaled';
-  return {kind,epoch:this.epoch,serial:this.serial,logical:this.logical,ready:kind==='good'&&this.streakStart!==null&&t-this.streakStart>=this.continuous,status:recent?this.last:null};
+  return {kind,epoch:this.epoch,serial:this.serial,logical:this.logical,hasMetric:this.lastMetric!==null,ready:kind==='good'&&this.streakStart!==null&&this.last.t-this.streakStart>=this.continuous,status:recent?this.last:null};
  }
 }

@@ -13,7 +13,7 @@ export const point=(p,s,y)=>add(add(mul(p.n,p.d),mul(p.u,s)),[0,y,0]);
 export const corners=(p,b=p.bounds)=>[point(p,b.left,b.bottom),point(p,b.right,b.bottom),point(p,b.right,b.top),point(p,b.left,b.top)];
 export const dimensions=b=>({width:b.right-b.left,height:b.top-b.bottom,area:(b.right-b.left)*(b.top-b.bottom)});
 const forbidden=/table|desk|chair|couch|sofa|cabinet|shelf|screen|television|picture|furniture|door|window|bed/i;
-export function planeFromWorld(id,vertices,normal,label=''){
+export function planeFromWorld(id,vertices,normal,label='',{minWidth=.45,minHeight=.5}={}){
  if(vertices.length<3||vertices.some(p=>p.some(v=>!Number.isFinite(v))))return null;
  const n0=unit(normal), y=extent(vertices.map(p=>p[1]));
  if(Math.abs(n0[1])>.94)return {id,kind:'horizontal',vertices,y:y.reduce((a,b)=>a+b)/2,label};
@@ -21,7 +21,7 @@ export function planeFromWorld(id,vertices,normal,label=''){
  let n=unit([n0[0],0,n0[2]]); if(n[0]<-1e-6||(Math.abs(n[0])<1e-6&&n[2]<0))n=mul(n,-1);
  const u=cross([0,1,0],n), d=vertices.reduce((s,p)=>s+dot(n,p),0)/vertices.length;
  const [left,right]=extent(vertices.map(p=>dot(p,u))); const [bottom,top]=y;
- if(right-left<.45||top-bottom<.5)return null;
+ if(right-left<minWidth||top-bottom<minHeight)return null;
  return {id,kind:'vertical',vertices,n,u,d,label,bounds:{left,right,bottom,top}};
 }
 // Convex spatial polygon support: distance from point to polygon in XZ.
