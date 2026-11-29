@@ -6,4 +6,20 @@ test('rigid correction rejects outliers',()=>{const r=register(ref,cur);assert.o
 test('inverse and metric length invariant',()=>{assert.ok(close(inverse(f,apply(f,[1,2,3])),[1,2,3]));assert.ok(Math.abs(Math.hypot(...apply(f,[4,2,0]).map((v,i)=>v-apply(f,[0,0,0])[i]))-Math.sqrt(20))<1e-9);});
 test('reject no overlap and changed scale',()=>{assert.equal(register(ref,new Map([[100,[0,0,0]]])),null);assert.equal(register(ref,new Map([...ref].map(([i,p])=>[i,p.map(x=>x*1.4)]))),null);});
 test('reject duplicate IDs',()=>assert.equal(readWorldPoints([{id:1,confidence:1,position:{x:1,y:2,z:3}},{id:1,confidence:1,position:{x:2,y:2,z:3}}]).size,0));
-test('confirm fit in background and hold last transform when landmarks vanish',()=>{const a=new DriftAnchor();a.update(ref);a.update(cur);assert.ok(close(a.toWorld([1,2,3]),[1,2,3]));a.update(cur);assert.ok(close(a.toWorld([1,2,3]),apply(f,[1,2,3])));a.update(new Map());assert.ok(close(a.toWorld([1,2,3]),apply(f,[1,2,3])));});
+test('confirm fit in background and hold last transform when landmarks vanish',()=>{const a=new DriftAnchor();a.capture(ref);a.update(cur);assert.ok(close(a.toWorld([1,2,3]),[1,2,3]));a.update(cur);assert.ok(close(a.toWorld([1,2,3]),apply(f,[1,2,3])));a.update(new Map());assert.ok(close(a.toWorld([1,2,3]),apply(f,[1,2,3])));});
+
+test('return to original landmarks overrides a larger drifted extension',()=>{
+ const anchor=new DriftAnchor();
+ anchor.capture(ref);
+ const extended=new Map(ref);
+ for(let i=0;i<120;i++)extended.set(100+i,[(i%10)*.12,Math.floor(i/10)*.1,-1]);
+ anchor.update(extended);anchor.update(extended);
+ const returned=new Map(extended);
+ for(const [id,p] of ref)returned.set(id,apply(f,p));
+ anchor.update(returned);
+ assert.equal(anchor.supports(returned),false);
+ anchor.update(returned);
+ assert.equal(anchor.supports(returned),true);
+ assert.ok(close(anchor.toWorld([1,2,3]),apply(f,[1,2,3])));
+ assert.equal(anchor.lastFit.original,true);
+});

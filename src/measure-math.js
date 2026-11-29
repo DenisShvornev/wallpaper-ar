@@ -15,10 +15,3 @@ export function measure(points,kind){
  const deviation=Math.abs(dot(a,sub(points[3],points[0])))/Math.max(length(a),1e-10);
  return {kind:'wall',width:(edges[0]+edges[2])/2,height:(edges[1]+edges[3])/2,area,corners,edges,deviation,warning:deviation>.06||dot(a,b)<0?'Проверьте порядок и положение углов':null};
 }
-export function selectHit(hits,origin){
- if(!vec(origin)||!Array.isArray(hits))return null;
- const valid=hits.filter(h=>['FEATURE_POINT','ESTIMATED_SURFACE','DETECTED_SURFACE'].includes(h?.type)).map(h=>({point:[h.position?.x,h.position?.y,h.position?.z],source:h.type})).filter(h=>vec(h.point)).map(h=>({...h,distance:distance(h.point,origin)})).filter(h=>h.distance>=.08&&h.distance<=12);
- // Prefer an SDK-detected surface when available; otherwise use an actual
- // SDK feature point. No invented depth, ground-plane fallback, or rechecks.
- return valid.sort((a,b)=>a.distance-b.distance)[0]??null;
-}
