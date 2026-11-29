@@ -1,0 +1,1 @@
+{"name":"wallpaper-ar","version":"0.1.0","private":true,"type":"module","scripts":{"dev":"node scripts/server.mjs","test":"node --test","build":"node scripts/build.mjs","preview":"node scripts/server.mjs --dist"},"engines":{"node":">=20"}}
