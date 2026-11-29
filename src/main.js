@@ -28,7 +28,7 @@ async function startVio(){
  try{
  // Start motion permission on the tap, before any asynchronous imports.
  const allowed=await vioSDK.requestDeviceMotionPermission();if(!allowed)throw Error('Разрешите доступ к движению и ориентации устройства.');
- const {BrowserVio}=await import('./vio-fallback.js?v=0.5.0');
+ const {BrowserVio}=await import('./vio-fallback.js?v=0.5.1');
  $('overlay').hidden=false;$('home').hidden=true;$('again').hidden=true;$('phase').textContent='Запуск браузерного AR';$('hint').textContent='Разрешите камеру';$('anchor-status').textContent='';show(null);
  vio=new BrowserVio(vioSDK,{show,save:saveResult,onEnd:message=>{vio=null;startingVio=false;$('overlay').hidden=true;$('home').hidden=false;$('start').disabled=false;$('capability').textContent=message||'Браузерный AR готов к повторному сканированию.';history();}});
  await vio.start(true);

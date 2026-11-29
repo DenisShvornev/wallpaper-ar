@@ -7,3 +7,5 @@ test('independent perpendicular walls from sparse metric cloud',()=>{const v=fit
 test('floor from metric cloud',()=>assert.ok(fit().some(f=>f.kind==='horizontal'&&Math.abs(f.vertices[0][1])<.05)));
 test('reject line, duplicates, invalid samples',()=>{assert.equal(fitCloudPlanes(Array.from({length:40},(_,i)=>[1,i*.05,2])).length,0);assert.equal(fitCloudPlanes([[0,0,0],[NaN,2,3],...Array.from({length:40},()=>[1,2,3])]).length,0);});
 test('persistent IDs and independent observations before reliability',()=>{const h=new CloudPlaneHistory(),f=fit(),a=h.update(f),b=h.update(f),c=h.update(f);assert.equal(a[0].id,b[0].id);assert.equal(b[0].id,c[0].id);assert.equal(a[0].reliable,false);assert.ok(c.some(p=>p.reliable));h.clear();assert.notEqual(h.update(f)[0].id,a[0].id);});
+
+test('upper wall edges are not a ceiling',()=>{const planes=fit().filter(f=>f.kind==='horizontal');assert.ok(planes.length>=1);assert.ok(planes.every(f=>Math.abs(f.vertices[0][1])<.05));});

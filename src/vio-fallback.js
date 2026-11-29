@@ -3,11 +3,11 @@ import {convertVioPlanes,cameraFromVio} from './vio-geometry.js';
 import {SDK_VERSION} from '../vendor/viro-04/version.js';
 import {TrackingWindow} from './vio-quality.js';
 import {add,sub,mul,norm,resolveWall,rank,planeFromWorld} from './geometry.js';
-import {fitCloudPlanes,CloudPlaneHistory,sameCloudPlane} from './cloud-planes.js?v=0.5.0';
+import {fitCloudPlanes,CloudPlaneHistory,sameCloudPlane} from './cloud-planes.js?v=0.5.1';
 const $=id=>document.getElementById(id);
 const lerp=(a,b,t)=>add(a,mul(sub(b,a),t));
 export class BrowserVio {
- constructor(sdk,{show,save,onEnd}){Object.assign(this,{sdk,show,save,onEnd});this.tracker=new WallTracker();this.dead=false;this.status=null;this.locked=null;this.last=null;this.parts=[];this.raf=0;this.lastRender=-Infinity;this.window=new TrackingWindow();this.mapEpoch=this.window.epoch;this.lastSerial=-1;this.imuCount=0;this.lastIMU=-Infinity;this.diagnosticAt=-Infinity;this.previewWall=null;this.startedAt=performance.now();this.lastPhaseAt=-Infinity;this.lastMetrics=null;this.lastRaw=[];this.lastConverted=[];this.metricEver=false;this.metricFrames=0;this.maxPlanes=0;this.cloudHistory=new CloudPlaneHistory();this.cloudFits=[];this.lastFit=-Infinity;this.cloudFresh=false;this.cloudCount=0;this.lastCloudSerial=-1;this.hadMetric=false;this.foundEver=false;}
+ constructor(sdk,{show,save,onEnd}){Object.assign(this,{sdk,show,save,onEnd});this.tracker=new WallTracker({minFrames:5,maxGap:1200});this.dead=false;this.status=null;this.locked=null;this.last=null;this.parts=[];this.raf=0;this.lastRender=-Infinity;this.window=new TrackingWindow();this.mapEpoch=this.window.epoch;this.lastSerial=-1;this.imuCount=0;this.lastIMU=-Infinity;this.diagnosticAt=-Infinity;this.previewWall=null;this.startedAt=performance.now();this.lastPhaseAt=-Infinity;this.lastMetrics=null;this.lastRaw=[];this.lastConverted=[];this.metricEver=false;this.metricFrames=0;this.maxPlanes=0;this.cloudHistory=new CloudPlaneHistory();this.cloudFits=[];this.lastFit=-Infinity;this.cloudFresh=false;this.cloudCount=0;this.lastCloudSerial=-1;this.hadMetric=false;this.foundEver=false;}
  async start(permissionGranted=false){
   // Permission request must occur inside the original click on iOS.
   if(!permissionGranted&&!await this.sdk.requestDeviceMotionPermission())throw Error('Разрешите доступ к движению и ориентации устройства в Safari.');
@@ -19,7 +19,7 @@ export class BrowserVio {
   this.scene=this.renderer.scene;
   this.imu=e=>{if(e.accelerationIncludingGravity&&e.rotationRate&&Number.isFinite(e.accelerationIncludingGravity.x)&&Number.isFinite(e.rotationRate.alpha)){this.imuCount++;this.lastIMU=performance.now();}};
   window.addEventListener('devicemotion',this.imu);
-  this.session=new this.sdk.ViroArSession({sceneApi:this.scene,detectPlanes:true,maxPlanes:20,captureWidth:640,captureHeight:480,feedWidth:960,feedHeight:720,hideContentWhenLost:true,poseSmoothing:false,tuning:{fastThreshold:15,lostGrace:12},...(SDK_VERSION==='1.4.0'?{pointCloud:true,maxPoints:500,onPointCloudUpdated:cloud=>{this.pointCount=cloud.points.length;this.cloud=cloud;this.cloudSerial=(this.cloudSerial??0)+1;this.cloudAt=performance.now();}}:{}),onStatus:(state,quality,detail)=>{const t=performance.now();this.window.observe(state,quality,detail,t);this.status={state,quality,detail,t};if(detail?.confidence===3&&state!==1){this.metricEver=true;this.metricFrames++;}}});
+  this.session=new this.sdk.ViroArSession({sceneApi:this.scene,detectPlanes:true,maxPlanes:20,captureWidth:640,captureHeight:480,feedWidth:960,feedHeight:720,hideContentWhenLost:true,poseSmoothing:false,tuning:{fastThreshold:15,lostGrace:12},...(SDK_VERSION==='1.4.0'?{pointCloud:true,maxPoints:500,onPointCloudUpdated:cloud=>{this.pointCount=cloud.points.length;this.cloud=cloud;this.cloudSerial=(this.cloudSerial??0)+1;this.cloudAt=performance.now();this.cloudStatusSerial=this.window.serial;}}:{}),onStatus:(state,quality,detail)=>{const t=performance.now();this.window.observe(state,quality,detail,t);this.status={state,quality,detail,t};if(detail?.confidence===3&&state!==1){this.metricEver=true;this.metricFrames++;}}});
   this.resize=()=>{const {width,height}=this.renderSize();this.renderer?.resize(width,height);};window.addEventListener('resize',this.resize);
   this.rotate=()=>this.stop('Ориентация экрана изменилась. Начните новое сканирование.');
   screen.orientation?.addEventListener('change',this.rotate);window.addEventListener('orientationchange',this.rotate);
@@ -46,7 +46,7 @@ export class BrowserVio {
   const imu=t-this.lastIMU<1500?'OK':this.imuCount?'нет свежих данных':'нет данных';
   const edges=w?Object.values(w.confidence).filter(v=>v>=.85).length:0;
   this.maxPlanes=Math.max(this.maxPlanes,raw.length);
-  $('anchor-status').textContent='0.5 · SDK '+SDK_VERSION+' · IMU '+imu+' ('+this.imuCount+') · масштаб '+confidence+'/3 · качество '+quality+' · причина '+reason+' · плоскости '+raw.length+' (стены '+n+', горизонт. '+h+') · границы '+edges+'/4'+(this.pointCount===undefined?'':' · 3D-точки '+this.pointCount)+' · метр. кадры '+this.metricFrames+' · RANSAC стены '+this.cloudCount+' · макс. плоскостей '+this.maxPlanes;
+  $('anchor-status').textContent='0.5.1 · SDK '+SDK_VERSION+' · IMU '+imu+' ('+this.imuCount+') · масштаб '+confidence+'/3 · качество '+quality+' · причина '+reason+' · плоскости '+raw.length+' (стены '+n+', горизонт. '+h+') · границы '+edges+'/4'+(this.pointCount===undefined?'':' · 3D-точки '+this.pointCount)+' · метр. кадры '+this.metricFrames+' · RANSAC стены '+this.cloudCount+' · макс. плоскостей '+this.maxPlanes;
  }
  phase(title,hint){if($('phase').textContent!==title)$('phase').textContent=title;if($('hint').textContent!==hint)$('hint').textContent=hint;}
  tick=()=>{if(this.dead)return;this.raf=requestAnimationFrame(this.tick);try{
@@ -63,7 +63,7 @@ export class BrowserVio {
   const raw=this.session.getPlanes()??[];
   this.maxPlanes=Math.max(this.maxPlanes,raw.length);
   if(q.kind==='unscaled'){
-   if(this.hadMetric){this.cloudHistory.clear();this.cloudFits=[];this.lastFit=-Infinity;this.hadMetric=false;this.tracker.reset();}
+   if(this.hadMetric){this.cloudHistory.clear();this.cloudFits=[];this.cloudCount=0;this.lastFit=-Infinity;this.hadMetric=false;this.tracker.reset();}
    this.setVisualVisible(false);
    this.show(null);
    const elapsed=t-this.startedAt,reason=s?.detail?.reason;
@@ -85,9 +85,10 @@ export class BrowserVio {
   const sdkPreview=convertVioPlanes(raw,0,{preview:true});
   // SDK 1.4 delivers Y-up metric landmarks. Fit them only from a new, fresh
   // full-scale frame. Never recycle unscaled points or previous-map evidence.
-  const freshCloud=this.cloud&&t-this.cloudAt<900;
+  const freshCloud=this.cloud&&this.cloudStatusSerial===q.serial&&t-this.cloudAt<900;
+  let newFit=false;
   if(freshCloud&&this.cloudSerial!==this.lastCloudSerial&&t-this.lastFit>=500){
-   this.lastCloudSerial=this.cloudSerial;this.lastFit=t;
+   this.lastCloudSerial=this.cloudSerial;this.lastFit=t;newFit=true;
    this.cloudFits=this.cloudHistory.update(fitCloudPlanes(this.cloud.points,camera.position));
   }
   const fitted=freshCloud&&t-this.lastFit<1300?this.cloudFits:[];
@@ -105,7 +106,9 @@ export class BrowserVio {
   const candidate=candidates[0]??null;
   this.previewWall=candidate;if(candidate)this.foundEver=true;
   const reliable=merge(convertVioPlanes(raw,.65),cloudPlanes.filter(p=>p.cloudFit.reliable));
-  const measured=q.kind==='good'?this.tracker.update(reliable,camera,q.logical):null;
+  const usesCloud=reliable.some(p=>p.cloudFit);
+  // One new independent cloud fit counts as one stability observation.
+  const measured=q.kind==='good'&&(!usesCloud||newFit)?this.tracker.update(reliable,camera,q.logical):null;
   const visible=measured??candidate;
   const stable=Boolean(q.ready&&measured?.stable&&q.kind==='good');
   this.show(visible?{...visible,complete:stable,stable,progress:measured?.progress??this.tracker.result?.progress??0}:null);

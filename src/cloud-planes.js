@@ -54,6 +54,9 @@ function fitHorizontal(rows,epsilon=.045){
   const inliers=rows.filter(q=>Math.abs(q[1]-p[1])<=epsilon);if(inliers.length<18)continue;
   const x=inliers.map(v=>v[0]),z=inliers.map(v=>v[2]),w=quantile(x,.975)-quantile(x,.025),h=quantile(z,.975)-quantile(z,.025);
   if(w<.65||h<.65)continue;
+  const loX=quantile(x,.025),loZ=quantile(z,.025),cells=new Set();
+  for(const q of inliers){const a=Math.max(0,Math.min(3,Math.floor(4*(q[0]-loX)/w))),b=Math.max(0,Math.min(3,Math.floor(4*(q[2]-loZ)/h)));cells.add(a+4*b);}
+  if(cells.size<8||![5,6,9,10].some(c=>cells.has(c)))continue;
   const y=quantile(inliers.map(v=>v[1]),.5),vertices=hullXZ(inliers,y);
   if(vertices.length<3)continue;
   const area=Math.abs(vertices.reduce((s,v,i)=>{const u=vertices[(i+1)%vertices.length];return s+v[0]*u[2]-u[0]*v[2];},0))/2;
@@ -67,13 +70,13 @@ function fitHorizontal(rows,epsilon=.045){
 function fitCloudPlanes(points,cameraPosition=[0,0,0]){
  const vox=new Map();for(const p of points??[]){if(!Array.isArray(p)||p.length!==3||!p.every(Number.isFinite)||Math.hypot(...p.map((v,i)=>v-cameraPosition[i]))>12)continue;const key=p.map(v=>Math.round(v/.045)).join(',');if(!vox.has(key))vox.set(key,p);}
  const all=[...vox.values()].slice(0,500);if(all.length<12)return [];
- const result=[];
+ const result=[],verticalInliers=new Set();
  for(const horizontal of [false,true]){
-  let rows=all;
+  let rows=horizontal?all.filter(p=>!verticalInliers.has(p)):all;
   for(let i=0;i<(horizontal?2:4)&&rows.length>=12;i++){
    const found=horizontal?fitHorizontal(rows):fitVertical(rows);if(!found)break;
    const {inliers,...fit}=found;result.push({...fit,kind:horizontal?'horizontal':'vertical'});
-   const used=new Set(inliers);rows=rows.filter(p=>!used.has(p));
+   const used=new Set(inliers);if(!horizontal)for(const p of inliers)verticalInliers.add(p);rows=rows.filter(p=>!used.has(p));
   }
  }
  return result;
