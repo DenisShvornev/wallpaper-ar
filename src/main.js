@@ -1,4 +1,4 @@
-import {triangulate,wallFromPoints} from './manual-math.js';
+import {triangulate,wallFromPoints,distance} from './manual-math.js';
 import {loadResults,saveResult,clearResults} from './storage.js';
 import {ManualXR} from './manual-xr.js';
 import {ManualVio} from './manual-vio.js';
@@ -8,15 +8,15 @@ let mode,sdk,engine,points=[],sources=[],ray=null,latest=null,invalid=false,save
 function history(){const rows=loadResults();$('records').replaceChildren();for(const r of rows){const d=document.createElement('p');d.textContent=fmt(r.width)+' × '+fmt(r.height)+' м · '+fmt(r.area)+' м² · '+new Date(r.date).toLocaleDateString('ru-RU');$('records').append(d);}if(!rows.length)$('records').textContent='Нет измерений';$('export').disabled=!rows.length;$('clear').disabled=!rows.length;}
 function flash(s){notice=s;noticeUntil=performance.now()+2400;paint(true);}
 function paint(force=false){const t=performance.now();if(!force&&t-lastPaint<100)return;lastPaint=t;
- const ready=latest&&t-latest.t<650&&!invalid,complete=points.length===4,w=complete?wallFromPoints(points):null;
- $('count').textContent=points.length+'/4';$('step').textContent=complete?'Готово':labels[points.length];$('dist').textContent=ready&&latest.distance!=null?fmt(latest.distance)+' м':'—';
+ const ready=latest&&t-latest.t<650&&!invalid,complete=points.length===4,w=complete&&!invalid?wallFromPoints(points):null,estimate=ready&&ray?triangulate(ray,latest):null;
+ $('count').textContent=points.length+'/4';$('step').textContent=complete?'Готово':labels[points.length];$('dist').textContent=ready&&estimate?.point?fmt(distance(latest.origin,estimate.point))+' м':ready&&latest.distance!=null&&!ray?fmt(latest.distance)+' м':'—';
  $('hint').textContent=invalid?'Координаты потеряны. Сбросьте измерение.':t<noticeUntil?notice:complete?(w.error??'Проверьте углы и сохраните'):!ready?(status||'Уточняем положение телефона'):ray?'Сместитесь вбок и наведите на тот же угол':latest.point?'Точка готова':'Нет глубины · два ракурса';
  $('place').disabled=!ready||complete;$('place').textContent=ray?'Подтвердить угол':latest?.point?'Поставить точку':'Зафиксировать направление';
- $('undo').disabled=invalid||(!ray&&!points.length);$('reset').disabled=!ray&&!points.length&&!invalid;$('save').hidden=!complete||!!w?.error||saved;$('save').disabled=invalid;
+ $('undo').disabled=invalid||(!ray&&!points.length);$('reset').disabled=!ray&&!points.length&&!invalid;$('save').hidden=!complete||!!w?.error||saved||invalid;$('save').disabled=invalid;
  $('metrics').hidden=!w||!!w.error;if(w&&!w.error)$('metrics').textContent=fmt(w.width)+' × '+fmt(w.height)+' м · '+fmt(w.area)+' м²';
- $('reticle').classList.toggle('ready',Boolean(ready&&(latest.point||ray)));$('reticle').classList.toggle('dim',!ready);
+ $('reticle').classList.toggle('ready',Boolean(ready&&(ray?estimate?.point:latest.point)));$('reticle').classList.toggle('dim',!ready);
 }
-const ui={hasPoints:()=>points.length>0||!!ray,offer:(v,message)=>{latest=v;status=message||'';paint();},invalidate:message=>{if(points.length||ray){invalid=true;latest=null;flash(message);}else{latest=null;engine?.reset();paint(true);}},fail:message=>finish('Ошибка AR: '+message)};
+const ui={isInvalid:()=>invalid,hasPoints:()=>points.length>0||!!ray,offer:(v,message)=>{latest=v;status=message||'';paint();},invalidate:message=>{if(points.length||ray){invalid=true;latest=null;flash(message);}else{latest=null;engine?.reset();paint(true);}},fail:message=>finish('Ошибка AR: '+message)};
 function reset(){points=[];sources=[];ray=null;latest=null;invalid=false;saved=false;notice='';noticeUntil=0;status='';engine?.reset();paint(true);}
 function finish(message){const e=engine;engine=null;e?.stop();$('overlay').hidden=true;$('home').hidden=false;$('start').disabled=!mode;starting=false;reset();history();if(message)$('capability').textContent=message;}
 async function prepareVio(){

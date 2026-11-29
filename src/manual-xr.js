@@ -14,7 +14,7 @@ export class ManualXR{
  frame=(t,frame)=>{if(this.dead)return;this.session.requestAnimationFrame(this.frame);try{
   const pose=frame.getViewerPose(this.space),g=this.gl;
   g.bindFramebuffer(g.FRAMEBUFFER,this.layer.framebuffer);g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
-  if(!pose||pose.emulatedPosition){this.hits=[];this.ui.offer(null,'Уточняем положение телефона');return;}
+  if(this.ui.isInvalid()||!pose||pose.emulatedPosition){this.hits=[];this.ui.offer(null,'Уточняем положение телефона');return;}
   const pos=pose.transform.position,origin=[pos.x,pos.y,pos.z],m=pose.transform.matrix,dir=[-m[8],-m[9],-m[10]];
   const p=frame.getHitTestResults(this.source)[0]?.getPose(this.space);let candidate=null;
   if(p&&!p.emulatedPosition){const v=p.transform.position,point=[v.x,v.y,v.z],d=distance(origin,point);if(d>=.2&&d<=8){this.hits.push(point);if(this.hits.length>4)this.hits.shift();if(this.hits.length>=3&&this.hits.every(x=>distance(x,point)<.025))candidate=point;}else this.hits=[];}else this.hits=[];

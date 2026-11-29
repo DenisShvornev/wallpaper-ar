@@ -10,7 +10,7 @@ export class ManualVio{
   await this.session.start();if(this.dead){this.session.stop();return;}this.raf=requestAnimationFrame(this.tick);
  }
  tick=()=>{if(this.dead)return;this.raf=requestAnimationFrame(this.tick);try{
-  const t=performance.now(),s=this.status;
+  const t=performance.now(),s=this.status;if(this.ui.isInvalid()){this.setVisible(false);this.ui.offer(null);return;}
   const metric=s&&t-s.t<650&&s.detail?.confidence===3&&s.state!==1&&Number.isFinite(s.quality)&&s.quality>=.10&&s.detail.reason===0;
   if(!metric){this.hits=[];this.setVisible(false);this.ui.offer(null,s?.detail?.confidence===3?'Уточняем положение телефона':'Получаем масштаб · двигайтесь плавно вбок');return;}
   if(this.seq===this.lastSeq)return;this.lastSeq=this.seq;
