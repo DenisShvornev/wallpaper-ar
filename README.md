@@ -1,1 +1,3 @@
-# wallpaper-ar
+# Wallpaper AR — manual point measurement
+Four user-placed corners in metric session coordinates. No application-level automatic wall detection. WebXR uses system hit testing only for depth at the reticle. iOS browser mode uses tinyvio metric camera poses and nearby observed feature points, with manual two-view triangulation if depth is missing. Both are experimental until validated against physical reference measurements. No fabricated depth. Browser camera intrinsics are estimated, not calibrated for each device. Spatial positions are session-local; saved dimensions remain in localStorage. Old automatic implementation is not deployed.
+Run npm install, npm test, npm run build. GitHub Actions deploys dist.
